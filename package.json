@@ -1,0 +1,58 @@
+{
+  "name": "@postq/layer",
+  "version": "0.1.0",
+  "description": "Launch a coin on a Solana launchpad with a creator-fee split to a distributor you name, plan the holders' payout, and open hash-based (WOTS) vaults for holders.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./launch": {
+      "types": "./src/launch/index.ts",
+      "default": "./src/launch/index.ts"
+    },
+    "./fees": {
+      "types": "./src/fees/index.ts",
+      "default": "./src/fees/index.ts"
+    },
+    "./vault": {
+      "types": "./src/vault/index.ts",
+      "default": "./src/vault/index.ts"
+    },
+    "./venues": {
+      "types": "./src/venues/index.ts",
+      "default": "./src/venues/index.ts"
+    },
+    "./assets/*": "./assets/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "assets",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "example:launch": "tsx examples/launch.ts",
+    "example:fees": "tsx examples/fees.ts",
+    "example:vault": "tsx examples/vault.ts"
+  },
+  "dependencies": {
+    "@coral-xyz/anchor": "0.31.1",
+    "@pump-fun/pump-sdk": "1.36.0",
+    "@solana/spl-token": "^0.4.15",
+    "@solana/web3.js": "^1.98.4",
+    "bs58": "^6.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "packageManager": "pnpm@10.15.0"
+}
