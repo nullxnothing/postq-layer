@@ -56,13 +56,12 @@ migration.
 ## How it works
 
 ```mermaid
-flowchart LR
-  A[launch on a pad] -->|fee split written at birth,<br/>admin revoked| B[creator fees accrue]
-  B -->|permissionless claim| C[distributor]
-  C --> D[snapshot holders]
-  D --> E[pro-rata payout plan]
-  E -->|SOL| F[holder wallet]
-  E -->|SOL| G[holder's post-quantum vault]
+flowchart TD
+  A["launch on a pad<br/>fee split written at birth, admin revoked"] --> B["creator fees accrue"]
+  B -->|"permissionless claim"| C["distributor"]
+  C --> D["snapshot holders, plan pro-rata payout"]
+  D -->|"SOL"| F["holder wallet"]
+  D -->|"SOL"| G["holder's post-quantum vault"]
 ```
 
 1. **Launch.** The coin is created on its pad with a creator-fee split that
