@@ -26,6 +26,7 @@ const ALLOWED: Record<string, string> = {
   metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s: "Metaplex token metadata program",
   winter5vMwvf51xrSVPTxbAAD6qiSTmPeRTSizMCQCa: "Blueshift winterwallet program",
   "21VbD6sGvLyuvkwLZMTXnuYJmPiAWUBDkdeH68q2sPyT": "winterwallet upgrade authority (Blueshift's, public on chain)",
+  postqVdUX8AesiYj5TZepHLevagbLzxcWApwcZYaKg3: "postq vault program (not deployed yet)",
   MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr: "SPL memo program",
 };
 

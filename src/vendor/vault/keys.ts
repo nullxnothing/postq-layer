@@ -1,13 +1,16 @@
 /**
  * Vault keys from a recovery phrase, derived exactly as winterwallet-core
- * derives them, so a phrase made here opens the same wallet in the official
- * winterwallet CLI and the other way round.
+ * derives them, so a phrase made here opens the same wallet in the program's
+ * own CLI and the other way round.
  *
  *   bip39 seed = PBKDF2-HMAC-SHA512(phrase, "mnemonic", 2048, 64)
- *   master     = HMAC-SHA512(key "Winternitz seed", bip39 seed)
+ *   master     = HMAC-SHA512(key magic, bip39 seed)
  *   child(i)   = HMAC-SHA512(key chain code, 0x00 || key || be32(i | 0x80000000))
  *   position   = child(wallet) -> child(parent) -> child(child)
- *   chain j    = child(j) of the position, its first 32 bytes, j = 0..23
+ *   chain j    = child(j) of the position, its first 32 bytes, j = 0..N+1
+ *
+ * The magic is "Winternitz seed" for winterwallet and "postq vault seed" for
+ * postq's program (./profile), so one phrase gives unrelated keys on each.
  *
  * Everything runs on WebCrypto, which the browser and Node both carry, so no
  * package is added and nothing leaves the page. The phrase and the keys exist
@@ -121,18 +124,23 @@ async function child(node: Node, index: number): Promise<Node> {
   return { key: out.slice(0, 32), chainCode: out.slice(32) };
 }
 
-/** The root of the tree for a seed. */
-export async function masterNode(seed: Uint8Array): Promise<Node> {
-  const out = await hmacSha512(new TextEncoder().encode("Winternitz seed"), seed);
+const WINTERWALLET_MAGIC = new TextEncoder().encode("Winternitz seed");
+
+/** The root of the tree for a seed, under a program's derivation magic. */
+export async function masterNode(seed: Uint8Array, magic: Uint8Array = WINTERWALLET_MAGIC): Promise<Node> {
+  const out = await hmacSha512(magic, seed);
   return { key: out.slice(0, 32), chainCode: out.slice(32) };
 }
 
-/** The 768-byte private key at a position: 22 message secrets then 2 checksum secrets. */
-export async function privateKeyAt(master: Node, position: KeyPosition): Promise<Uint8Array> {
+/**
+ * The private key at a position: N message secrets then 2 checksum secrets,
+ * (N + 2) x 32 bytes. `totalChains` is 24 for winterwallet, 28 for postq's program.
+ */
+export async function privateKeyAt(master: Node, position: KeyPosition, totalChains = TOTAL_CHAINS): Promise<Uint8Array> {
   let node = master;
   for (const index of [position.wallet, position.parent, position.child]) node = await child(node, index);
-  const out = new Uint8Array(TOTAL_CHAINS * SCALAR_LEN);
-  for (let j = 0; j < TOTAL_CHAINS; j++) out.set((await child(node, j)).key, j * SCALAR_LEN);
+  const out = new Uint8Array(totalChains * SCALAR_LEN);
+  for (let j = 0; j < totalChains; j++) out.set((await child(node, j)).key, j * SCALAR_LEN);
   return out;
 }
 

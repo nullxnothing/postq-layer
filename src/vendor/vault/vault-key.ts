@@ -3,34 +3,38 @@
  * opens the wallet on chain, the signature that spends from it, and the
  * checks that keep a one-time key one-time.
  *
- * A vault is a winterwallet account at PDA ["winterwallet", id] of program
- * winter5v...CQCa. `id` is the Merkle root of the key at (wallet, 0, 0); that
- * key signs once, to open the wallet, and names the next root. Each spend
- * signs with the current key and names the next one, and the program writes
- * the new root before it moves anything, so a spent key never opens the
- * wallet again.
+ * A vault is an account at PDA ["winterwallet", id] of the vault program
+ * (./profile: winterwallet, or postq's fork). `id` is the Merkle root of the
+ * key at (wallet, 0, 0); that key signs once, to open the wallet, and names
+ * the next root. Each spend signs with the current key and names the next
+ * one, and the program writes the new root before it moves anything, so a
+ * spent key never opens the wallet again.
  *
- * Nothing here touches the network. Addresses come in as 32-byte arrays so
- * this module carries no Solana library; ./program and ./holder build the
- * transactions around these bytes.
+ * Nothing here touches the network. Addresses come in as 32-byte arrays;
+ * ./program and ./holder build the transactions around these bytes.
  */
 import { masterNode, nextPosition, phraseSeed, privateKeyAt, type KeyPosition } from "./keys";
+import { totalChains, WINTERWALLET, type VaultProgram } from "./profile";
 import { messageHash, rootOf, sameBytes, sign } from "./wots";
 
-export const INITIALIZE_TAG = new TextEncoder().encode("WINTERWALLET_INITIALIZE");
-export const ADVANCE_TAG = new TextEncoder().encode("WINTERWALLET_ADVANCE");
+/** winterwallet's tags; a program's own are on its profile. */
+export const INITIALIZE_TAG = WINTERWALLET.initializeTag;
+export const ADVANCE_TAG = WINTERWALLET.advanceTag;
 
 type Master = Awaited<ReturnType<typeof masterNode>>;
 
-/** A holder's vault keys, unlocked from the phrase for as long as the page holds it. */
-export type VaultKeys = { master: Master; wallet: number };
+/** A holder's vault keys for one program, unlocked from the phrase for as long as the page holds it. */
+export type VaultKeys = { master: Master; wallet: number; program: VaultProgram };
 
-export async function unlockVault(phrase: string, wallet = 0): Promise<VaultKeys> {
-  return { master: await masterNode(await phraseSeed(phrase)), wallet };
+export async function unlockVault(phrase: string, wallet = 0, program: VaultProgram = WINTERWALLET): Promise<VaultKeys> {
+  return { master: await masterNode(await phraseSeed(phrase), program.derivationMagic), wallet, program };
 }
 
+const privateKey = (keys: VaultKeys, position: KeyPosition): Promise<Uint8Array> =>
+  privateKeyAt(keys.master, position, totalChains(keys.program));
+
 export const rootAt = async (keys: VaultKeys, position: KeyPosition): Promise<Uint8Array> =>
-  rootOf(await privateKeyAt(keys.master, position));
+  rootOf(await privateKey(keys, position));
 
 const opening = (keys: VaultKeys): KeyPosition => ({ wallet: keys.wallet, parent: 0, child: 0 });
 
@@ -40,20 +44,27 @@ export const vaultId = (keys: VaultKeys): Promise<Uint8Array> => rootAt(keys, op
 /** The root the wallet must hold right after it is opened by this holder. */
 export const rootAfterOpening = (keys: VaultKeys): Promise<Uint8Array> => rootAt(keys, nextPosition(opening(keys)));
 
+/** The parts an Initialize signs: the tag, and on postq's program the next root too. */
+export const initializePreimage = (program: VaultProgram, nextRoot: Uint8Array): Uint8Array[] =>
+  program.initializeSignsRoot ? [program.initializeTag, nextRoot] : [program.initializeTag];
+
 /**
  * The Initialize signature and the root it hands the wallet to.
  *
- * The program signs only the constant tag here; the next root rides in the
- * instruction data unsigned. Whoever sees this transaction before it lands
- * can resend the signature with their own root. That is why `openedByHolder`
- * exists and why postq pays nobody before it passes.
+ * On winterwallet the program signs only the constant tag; the next root
+ * rides in the instruction data unsigned, and whoever sees the transaction
+ * before it lands can resend the signature with their own root. That is why
+ * `openedByHolder` exists and why postq pays nobody before it passes.
+ * postq's program signs the root as well, so a resent copy with another root
+ * is refused on chain; the check is kept on both.
  */
 export async function signOpening(keys: VaultKeys): Promise<{ id: Uint8Array; signature: Uint8Array; nextRoot: Uint8Array }> {
-  const privateKey = await privateKeyAt(keys.master, opening(keys));
+  const key = await privateKey(keys, opening(keys));
+  const nextRoot = await rootAfterOpening(keys);
   return {
-    id: rootOf(privateKey),
-    signature: sign(privateKey, [INITIALIZE_TAG]),
-    nextRoot: await rootAfterOpening(keys),
+    id: rootOf(key),
+    signature: sign(key, initializePreimage(keys.program, nextRoot)),
+    nextRoot,
   };
 }
 
@@ -90,6 +101,8 @@ export const openedByHolder = async (keys: VaultKeys, state: WalletState): Promi
 
 /** The bytes an Advance signs, in the program's order (advance.rs `verify_signature`). */
 export function advancePreimage(args: {
+  /** Whose tag leads the preimage; winterwallet when left out. */
+  program?: VaultProgram;
   id: Uint8Array;
   currentRoot: Uint8Array;
   newRoot: Uint8Array;
@@ -100,7 +113,7 @@ export function advancePreimage(args: {
   for (const value of [args.id, args.currentRoot, args.newRoot, ...args.accounts]) {
     if (value.length !== 32) throw new Error("ids, roots and addresses are 32 bytes");
   }
-  return [ADVANCE_TAG, args.id, args.currentRoot, args.newRoot, ...args.accounts, args.payload];
+  return [(args.program ?? WINTERWALLET).advanceTag, args.id, args.currentRoot, args.newRoot, ...args.accounts, args.payload];
 }
 
 /**
@@ -138,19 +151,20 @@ export async function signAdvance(
   parts: readonly Uint8Array[],
   log: SignedLog,
 ): Promise<Uint8Array> {
-  const digest = toHex(messageHash(parts));
+  if (!sameBytes(parts[0]!, keys.program.advanceTag)) throw new Error(`the preimage is not tagged for ${keys.program.name}`);
+  const digest = toHex(messageHash(parts, keys.program.messageChains));
   const key = positionKey(position);
   const earlier = log.get(key);
   if (earlier !== undefined && earlier !== digest) throw new KeyReuseRefused(position);
-  const privateKey = await privateKeyAt(keys.master, position);
+  const secret = await privateKey(keys, position);
   // The current root of the preimage has to be this key's, or the program
   // refuses and the key has been shown for nothing.
-  if (!sameBytes(parts[2]!, rootOf(privateKey))) throw new Error("the preimage's current root is not this key's");
+  if (!sameBytes(parts[2]!, rootOf(secret))) throw new Error("the preimage's current root is not this key's");
   if (!sameBytes(parts[3]!, await rootAt(keys, nextPosition(position)))) {
     throw new Error("the preimage's new root is not this holder's next key");
   }
   log.set(key, digest);
-  return sign(privateKey, parts);
+  return sign(secret, parts);
 }
 
 /** An in-memory log, for the server side and for tests. */

@@ -1,11 +1,10 @@
 /**
- * Winternitz one-time signatures, byte for byte the scheme the winterwallet
- * program verifies on chain (program `winter5vMwvf51xrSVPTxbAAD6qiSTmPeRTSizMCQCa`,
- * source `blueshift-gg/winterwallet`, crate `winterwallet-core`). Why that
- * program and not another is in the package README.
+ * Winternitz one-time signatures, byte for byte the scheme winterwallet's
+ * program verifies on chain (source `blueshift-gg/winterwallet`, crate
+ * `winterwallet-core`) and postq's fork of it. The two differ only in how many
+ * digest bytes are signed (22 and 26); see ./profile.
  *
- * The parameters are the program's, not a choice made here:
- * - 22 message chains, one per byte of SHA-256(message) truncated to 22 bytes;
+ * - N message chains, one per byte of SHA-256(message) truncated to N bytes;
  * - 2 checksum chains holding sum(255 - byte) as a big-endian u16, so raising
  *   any message byte (cheap: hash forward) lowers the checksum (impossible:
  *   hash backward);
@@ -14,23 +13,34 @@
  *   nodes SHA-256(0x01 || L || R), an odd right edge lifted by hashing it with
  *   itself until it meets its left neighbour's level.
  *
+ * N is read from the length of the key or signature handed in ((N + 2) x 32
+ * bytes), so one set of functions serves both programs.
+ *
  * A key signs once. Signing two different messages with one key lets anyone
  * forge a third. Every caller in postq signs through vault-key.ts, which never
  * hands out a key position twice for two different messages.
  */
 import { sha256, sha256v } from "./sha256";
 
-/** Message chains: the number of digest bytes signed. */
+/** winterwallet's message chains, the default throughout. */
 export const MESSAGE_CHAINS = 22;
-/** Message chains plus the two checksum chains. */
+/** Message chains plus the two checksum chains, for winterwallet. */
 export const TOTAL_CHAINS = MESSAGE_CHAINS + 2;
 export const SCALAR_LEN = 32;
-/** 24 x 32 = 768 bytes, for a private key, a public key and a signature alike. */
+/** 24 x 32 = 768 bytes for winterwallet; (N + 2) x 32 in general. */
 export const SIGNATURE_LEN = TOTAL_CHAINS * SCALAR_LEN;
 export const CHAIN_MAX = 255;
 
 const LEAF_TAG = Uint8Array.of(0x00);
 const NODE_TAG = Uint8Array.of(0x01);
+
+/** The crate's bound: N even and 16 to 32. */
+function checkChains(messageChains: number): number {
+  if (!Number.isInteger(messageChains) || messageChains < 16 || messageChains > 32 || messageChains % 2 !== 0) {
+    throw new Error(`message chains must be even and 16 to 32, got ${messageChains}`);
+  }
+  return messageChains;
+}
 
 /** `seed` hashed `steps` times. */
 export function chain(seed: Uint8Array, steps: number): Uint8Array {
@@ -39,14 +49,14 @@ export function chain(seed: Uint8Array, steps: number): Uint8Array {
   return current === seed ? seed.slice() : current;
 }
 
-/** The 22 bytes that are signed: SHA-256 of the parts concatenated, truncated. */
-export function messageHash(parts: readonly Uint8Array[]): Uint8Array {
-  return sha256v(parts).slice(0, MESSAGE_CHAINS);
+/** The N bytes that are signed: SHA-256 of the parts concatenated, truncated. */
+export function messageHash(parts: readonly Uint8Array[], messageChains = MESSAGE_CHAINS): Uint8Array {
+  return sha256v(parts).slice(0, checkChains(messageChains));
 }
 
-/** How far each chain is walked for a digest: the 22 bytes, then the checksum's two. */
+/** How far each chain is walked for a digest: the N bytes, then the checksum's two. */
 export function chainPositions(hash: Uint8Array): number[] {
-  if (hash.length !== MESSAGE_CHAINS) throw new Error(`a message hash is ${MESSAGE_CHAINS} bytes, got ${hash.length}`);
+  checkChains(hash.length);
   let checksum = 0;
   const positions: number[] = [];
   for (const byte of hash) {
@@ -57,12 +67,18 @@ export function chainPositions(hash: Uint8Array): number[] {
   return positions;
 }
 
+/** The 32-byte scalars of a key or signature, with N checked from its length. */
 function scalars(bytes: Uint8Array, what: string): Uint8Array[] {
-  if (bytes.length !== SIGNATURE_LEN) throw new Error(`${what} is ${SIGNATURE_LEN} bytes, got ${bytes.length}`);
+  const total = bytes.length / SCALAR_LEN;
+  if (!Number.isInteger(total)) throw new Error(`${what} is a whole number of 32-byte scalars, got ${bytes.length} bytes`);
+  checkChains(total - 2);
   const out: Uint8Array[] = [];
-  for (let i = 0; i < TOTAL_CHAINS; i++) out.push(bytes.subarray(i * SCALAR_LEN, (i + 1) * SCALAR_LEN));
+  for (let i = 0; i < total; i++) out.push(bytes.subarray(i * SCALAR_LEN, (i + 1) * SCALAR_LEN));
   return out;
 }
+
+/** N for a key or signature of this length. */
+export const messageChainsOf = (bytes: Uint8Array): number => scalars(bytes, "a key or signature").length - 2;
 
 function join(parts: readonly Uint8Array[]): Uint8Array {
   const out = new Uint8Array(parts.length * SCALAR_LEN);
@@ -77,22 +93,25 @@ export function publicKey(privateKey: Uint8Array): Uint8Array {
 
 /** A signature over `parts`. One use per private key; see the module note. */
 export function sign(privateKey: Uint8Array, parts: readonly Uint8Array[]): Uint8Array {
-  const positions = chainPositions(messageHash(parts));
-  return join(scalars(privateKey, "a private key").map((secret, i) => chain(secret, positions[i]!)));
+  const secrets = scalars(privateKey, "a private key");
+  const positions = chainPositions(messageHash(parts, secrets.length - 2));
+  return join(secrets.map((secret, i) => chain(secret, positions[i]!)));
 }
 
 /** The public key a signature implies for `parts`: each chain walked the rest of the way. */
 export function recoverPublicKey(signature: Uint8Array, parts: readonly Uint8Array[]): Uint8Array {
-  return recoverFromHash(signature, messageHash(parts));
+  return recoverFromHash(signature, messageHash(parts, messageChainsOf(signature)));
 }
 
-/** The same, from the 22-byte hash itself (the crate's `recover_pubkey_prehashed`). */
+/** The same, from the N-byte hash itself (the crate's `recover_pubkey_prehashed`). */
 export function recoverFromHash(signature: Uint8Array, hash: Uint8Array): Uint8Array {
+  const links = scalars(signature, "a signature");
+  if (links.length - 2 !== hash.length) throw new Error(`a ${links.length - 2}-chain signature needs a ${links.length - 2}-byte hash`);
   const positions = chainPositions(hash);
-  return join(scalars(signature, "a signature").map((link, i) => chain(link, CHAIN_MAX - positions[i]!)));
+  return join(links.map((link, i) => chain(link, CHAIN_MAX - positions[i]!)));
 }
 
-/** The 32-byte commitment the program stores: the Merkle root of the 24 public scalars. */
+/** The 32-byte commitment the program stores: the Merkle root of the N + 2 public scalars. */
 export function merkleRoot(publicKeyBytes: Uint8Array): Uint8Array {
   const stack: { hash: Uint8Array; level: number }[] = [];
   for (const leaf of scalars(publicKeyBytes, "a public key")) {
@@ -123,6 +142,10 @@ export const sameBytes = (a: Uint8Array, b: Uint8Array): boolean =>
 
 /** What the program checks: the recovered key's root equals the stored root. */
 export function verify(signature: Uint8Array, parts: readonly Uint8Array[], root: Uint8Array): boolean {
-  if (signature.length !== SIGNATURE_LEN || root.length !== 32) return false;
-  return sameBytes(merkleRoot(recoverPublicKey(signature, parts)), root);
+  if (root.length !== 32) return false;
+  try {
+    return sameBytes(merkleRoot(recoverPublicKey(signature, parts)), root);
+  } catch {
+    return false;
+  }
 }

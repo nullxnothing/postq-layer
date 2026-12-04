@@ -3,6 +3,17 @@
 This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- `@postq/layer/vault`: program profiles. `WINTERWALLET` stays the default;
+  `POSTQ_VAULT` drives postq's fork (26 signed bytes, an Initialize that signs
+  its next root, own domain tags and derivation magic, no upgrade authority).
+  Not deployed yet. Every vault function takes the profile through the keys.
+- Cross-checks against each program's Rust signing session: ids, roots,
+  Initialize and withdraw signatures and payloads match byte for byte.
+
 ## [0.1.0] - 2026-12-03
 
 ### Added

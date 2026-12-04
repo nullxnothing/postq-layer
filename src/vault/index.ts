@@ -1,16 +1,19 @@
 /**
- * `@postq/layer/vault`: hash-based (Winternitz one-time signature) vaults on
- * Blueshift's winterwallet program, from the holder's side.
+ * `@postq/layer/vault`: hash-based (Winternitz one-time signature) vaults,
+ * from the holder's side, on Blueshift's winterwallet program (the default,
+ * where postq's live vaults are) or postq's fork of it (`POSTQ_VAULT`, not
+ * deployed yet: 26 signed bytes, an Initialize that signs its root, no
+ * upgrade authority).
  *
  * Keys come from a BIP-39 phrase through WebCrypto, in the holder's browser or
  * any runtime with `globalThis.crypto.subtle`; the phrase never leaves the
  * caller. Each signature uses a fresh one-time key and the vault rotates to
  * the next key with every spend, so a signing key is never used twice.
  *
- * The program (`WINTERWALLET_PROGRAM_ID`) is third-party, unaudited, and
+ * winterwallet (`WINTERWALLET_PROGRAM_ID`) is third-party, unaudited, and
  * upgradeable by `WINTERWALLET_UPGRADE_AUTHORITY`, which neither postq nor
  * this package holds. Read the README's status section before routing value
- * into it.
+ * into either program.
  *
  * Nothing here sends: every function returns instructions for the holder (or
  * a relayer they pick) to pay for and send.
@@ -42,6 +45,7 @@ import {
   WINTERWALLET_UPGRADE_AUTHORITY,
   type WalletAccount,
 } from "../vendor/vault/program";
+import { POSTQ_VAULT, WINTERWALLET, type VaultProgram } from "../vendor/vault/profile";
 import { parseVaultMemo, VAULT_MEMO_OFF, VAULT_MEMO_PREFIX, vaultMemo, type VaultChoice } from "../vendor/vault/registration";
 import { recoverPublicKey, merkleRoot, sign, verify } from "../vendor/vault/wots";
 
@@ -58,6 +62,7 @@ export {
   nextPosition,
   openedByHolder,
   parseVaultMemo,
+  POSTQ_VAULT,
   spendAndMove,
   VAULT_MEMO_OFF,
   VAULT_MEMO_PREFIX,
@@ -65,10 +70,11 @@ export {
   vaultOf,
   WALLET_ACCOUNT_LEN,
   walletAddress,
+  WINTERWALLET,
   WINTERWALLET_PROGRAM_ID,
   WINTERWALLET_UPGRADE_AUTHORITY,
 };
-export type { KeyPosition, SignedLog, VaultChoice, VaultKeys, WalletAccount, WalletState };
+export type { KeyPosition, SignedLog, VaultChoice, VaultKeys, VaultProgram, WalletAccount, WalletState };
 
 /** The one-time signature scheme itself, for callers that verify off chain. */
 export const wots = { sign, verify, recoverPublicKey, merkleRoot };
@@ -76,17 +82,21 @@ export const wots = { sign, verify, recoverPublicKey, merkleRoot };
 /** The SPL memo program the registration memo is written with. */
 export const MEMO_PROGRAM_ID = new PublicKey("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr");
 
-/** The vault keys for wallet index `wallet` of a phrase. Runs in memory; nothing is stored. */
-export function vaultKeyFromPhrase(phrase: string, wallet = 0): Promise<VaultKeys> {
+/**
+ * The vault keys for wallet index `wallet` of a phrase, on one program. Runs in
+ * memory; nothing is stored. The same phrase gives unrelated keys on each program.
+ */
+export function vaultKeyFromPhrase(phrase: string, wallet = 0, program: VaultProgram = WINTERWALLET): Promise<VaultKeys> {
   if (!isValidPhrase(phrase)) throw new Error("not a valid BIP-39 phrase");
-  return unlockVault(phrase, wallet);
+  return unlockVault(phrase, wallet, program);
 }
 
 /**
  * The Initialize that opens the holder's vault, paid by `payer`. After it
  * lands, read the account back and check `openedByHolder` before registering
- * the vault: the next root is not covered by the opening signature, so a copy
- * sent first with another root would own the account.
+ * the vault. On winterwallet the next root is not covered by the opening
+ * signature, so a copy sent first with another root would own the account;
+ * postq's program signs the root and refuses such a copy.
  */
 export async function openVault(args: { keys: VaultKeys; payer: string }) {
   const opened = await openVaultIx(args.keys, new PublicKey(args.payer));
@@ -94,10 +104,14 @@ export async function openVault(args: { keys: VaultKeys; payer: string }) {
 }
 
 /** The vault account as the chain holds it, or null when it is not open. */
-export async function readVault(args: { rpc: string | Connection; address: string }): Promise<{ wallet: WalletAccount | null; lamports: bigint }> {
+export async function readVault(args: {
+  rpc: string | Connection;
+  address: string;
+  program?: VaultProgram;
+}): Promise<{ wallet: WalletAccount | null; lamports: bigint }> {
   const connection = typeof args.rpc === "string" ? new Connection(args.rpc, "confirmed") : args.rpc;
   const info = await connection.getAccountInfo(new PublicKey(args.address), "confirmed");
-  return { wallet: decodeWallet(info), lamports: BigInt(info?.lamports ?? 0) };
+  return { wallet: decodeWallet(info, args.program ?? WINTERWALLET), lamports: BigInt(info?.lamports ?? 0) };
 }
 
 /**
@@ -148,5 +162,5 @@ export async function withdraw(args: {
   hint?: KeyPosition;
 }) {
   const spent = await spendFromVault({ ...args, receiver: new PublicKey(args.receiver) });
-  return { ...spent, address: walletAddress(args.wallet.id).address.toBase58() };
+  return { ...spent, address: walletAddress(args.wallet.id, args.keys.program).address.toBase58() };
 }

@@ -44,9 +44,9 @@ export async function openVault(keys: VaultKeys, payer: PublicKey): Promise<{
 }> {
   const opening = await signOpening(keys);
   return {
-    instruction: initializeInstruction({ payer, id: opening.id, signature: opening.signature, nextRoot: opening.nextRoot }),
+    instruction: initializeInstruction({ payer, id: opening.id, signature: opening.signature, nextRoot: opening.nextRoot, program: keys.program }),
     id: opening.id,
-    address: walletAddress(opening.id).address,
+    address: walletAddress(opening.id, keys.program).address,
     expectedRoot: opening.nextRoot,
   };
 }
@@ -66,10 +66,12 @@ async function advance(args: {
   hint?: KeyPosition;
 }): Promise<{ instruction: TransactionInstruction; position: KeyPosition; newRoot: Uint8Array }> {
   const position = await positionOf(args.keys, args.wallet, args.hint);
-  const address = walletAddress(args.wallet.id).address;
+  const program = args.keys.program;
+  const address = walletAddress(args.wallet.id, program).address;
   const plan = planAdvance(address, args.inner);
   const newRoot = await rootAt(args.keys, nextPosition(position));
   const parts = advancePreimage({
+    program,
     id: args.wallet.id,
     currentRoot: args.wallet.root,
     newRoot,
@@ -77,7 +79,7 @@ async function advance(args: {
     payload: plan.payload,
   });
   const signature = await signAdvance(args.keys, position, parts, args.log);
-  return { instruction: advanceInstruction(plan, signature, newRoot), position, newRoot };
+  return { instruction: advanceInstruction(plan, signature, newRoot, program), position, newRoot };
 }
 
 /**
@@ -93,8 +95,9 @@ export async function spendFromVault(args: {
   log: SignedLog;
   hint?: KeyPosition;
 }): Promise<{ instruction: TransactionInstruction; position: KeyPosition; newRoot: Uint8Array }> {
-  const address = walletAddress(args.wallet.id).address;
-  return advance({ ...args, inner: [withdrawInner(address, args.receiver, args.lamports)] });
+  const program = args.keys.program;
+  const address = walletAddress(args.wallet.id, program).address;
+  return advance({ ...args, inner: [withdrawInner(address, args.receiver, args.lamports, program)] });
 }
 
 /**
@@ -125,15 +128,17 @@ export async function spendAndMove(args: {
   log: SignedLog;
   hint?: KeyPosition;
 }): Promise<{ instruction: TransactionInstruction; position: KeyPosition; newRoot: Uint8Array; fresh: PublicKey }> {
-  const address = walletAddress(args.wallet.id).address;
-  const fresh = walletAddress(args.freshWallet.id).address;
+  const program = args.keys.program;
+  if (args.freshKeys.program.name !== program.name) throw new Error("the fresh vault is on another program; close into a wallet instead");
+  const address = walletAddress(args.wallet.id, program).address;
+  const fresh = walletAddress(args.freshWallet.id, program).address;
   if (fresh.equals(address)) throw new Error("the fresh vault is this vault");
   if (!(await openedByHolder(args.freshKeys, args.freshWallet))) {
     throw new Error("the fresh vault is not open under this phrase; open it and check it before moving anything in");
   }
   const inner = [
-    ...(args.receiver && args.lamports > 0n ? [withdrawInner(address, args.receiver, args.lamports)] : []),
-    closeInner(address, fresh),
+    ...(args.receiver && args.lamports > 0n ? [withdrawInner(address, args.receiver, args.lamports, program)] : []),
+    closeInner(address, fresh, program),
   ];
   return { ...(await advance({ ...args, inner })), fresh };
 }
@@ -141,5 +146,5 @@ export async function spendAndMove(args: {
 /** The holder's vault address and id, for the registration memo. */
 export async function vaultOf(keys: VaultKeys): Promise<{ id: Uint8Array; address: PublicKey }> {
   const id = await vaultId(keys);
-  return { id, address: walletAddress(id).address };
+  return { id, address: walletAddress(id, keys.program).address };
 }

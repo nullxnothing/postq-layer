@@ -206,6 +206,31 @@ reloads; `memoryLog()` is for tests and single processes.
 not by someone who copied the opening transaction and sent it first with a
 different next root. Check it before registering.
 
+### Two programs
+
+Every vault function takes a program profile. The default is `WINTERWALLET`,
+the deployed program postq's vaults use today. `POSTQ_VAULT` is postq's fork of
+it, **not deployed yet** (`POSTQ_VAULT.deployed` is `false`):
+
+| | `WINTERWALLET` | `POSTQ_VAULT` |
+|---|---|---|
+| Program | `winter5vMwvf51xrSVPTxbAAD6qiSTmPeRTSizMCQCa` | `postqVdUX8AesiYj5TZepHLevagbLzxcWApwcZYaKg3` |
+| Signed digest | 22 bytes, 24 chains, 768-byte signature | 26 bytes, 28 chains, 896-byte signature |
+| Initialize signs | the tag only | the tag and the next root |
+| Domain tags | `WINTERWALLET_*` | `POSTQ_VAULT_V1_*` |
+| Derivation magic | `Winternitz seed` | `postq vault seed` |
+| Advance compute limit | 800,000 | 1,000,000 |
+| Upgrade authority | Blueshift's key | none, once deployed |
+
+```ts
+import { vaultKeyFromPhrase, POSTQ_VAULT } from "@postq/layer/vault";
+const keys = await vaultKeyFromPhrase(phrase, 0, POSTQ_VAULT);
+```
+
+One phrase gives unrelated keys and vaults on the two programs. Both are tested
+byte for byte against their own Rust client's signing session
+(`test/programs.test.ts`).
+
 ## Launchpads
 
 | id | Pad | Ticker bytes | Fee route | Launch here | Claim here |
@@ -249,7 +274,8 @@ What has run where, plainly:
   `21VbD6sGvLyuvkwLZMTXnuYJmPiAWUBDkdeH68q2sPyT`, can change its code at any
   time and is not held by postq. A payout service should check the program and
   its authority before paying into a vault, and hold payments if either
-  changes.
+  changes. postq's own program (`POSTQ_VAULT`) is meant to replace it with no
+  upgrade authority; until it is deployed, do not route value to it.
 - **WOTS keys are one-time.** A lost signing log plus a retry with different
   inputs can reuse a key.
 - **The phrase is the vault.** Lose it and nobody can open the vault, postq
