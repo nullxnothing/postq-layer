@@ -13,6 +13,10 @@ and [Semantic Versioning](https://semver.org/).
   Not deployed yet. Every vault function takes the profile through the keys.
 - Cross-checks against each program's Rust signing session: ids, roots,
   Initialize and withdraw signatures and payloads match byte for byte.
+- `POSTQ_VAULT` follows the program's review fixes: the Advance preimage
+  carries the account count, at most 64 accounts, a 1,400,000 compute
+  default, and a closed vault is a marker that `readVault` reports as
+  `closed` (never pay one).
 
 ## [0.1.0] - 2026-12-03
 

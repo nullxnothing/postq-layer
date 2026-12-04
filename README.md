@@ -217,9 +217,12 @@ it, **not deployed yet** (`POSTQ_VAULT.deployed` is `false`):
 | Program | `winter5vMwvf51xrSVPTxbAAD6qiSTmPeRTSizMCQCa` | `postqVdUX8AesiYj5TZepHLevagbLzxcWApwcZYaKg3` |
 | Signed digest | 22 bytes, 24 chains, 768-byte signature | 26 bytes, 28 chains, 896-byte signature |
 | Initialize signs | the tag only | the tag and the next root |
+| Advance signs | accounts, then payload | the account count, accounts, then payload |
+| Accounts per Advance | 128 | 64 |
+| Close | deletes the account | leaves a marker nobody can reopen (`isClosed`) |
 | Domain tags | `WINTERWALLET_*` | `POSTQ_VAULT_V1_*` |
 | Derivation magic | `Winternitz seed` | `postq vault seed` |
-| Advance compute limit | 800,000 | 1,000,000 |
+| Advance compute limit | 800,000 | 1,400,000 |
 | Upgrade authority | Blueshift's key | none, once deployed |
 
 ```ts

@@ -113,7 +113,14 @@ export function advancePreimage(args: {
   for (const value of [args.id, args.currentRoot, args.newRoot, ...args.accounts]) {
     if (value.length !== 32) throw new Error("ids, roots and addresses are 32 bytes");
   }
-  return [(args.program ?? WINTERWALLET).advanceTag, args.id, args.currentRoot, args.newRoot, ...args.accounts, args.payload];
+  const program = args.program ?? WINTERWALLET;
+  if (args.accounts.length > program.maxAdvanceAccounts) {
+    throw new Error(`an Advance on ${program.name} commits to at most ${program.maxAdvanceAccounts} accounts`);
+  }
+  // postq's program puts the account count before the accounts, so the last
+  // account and the start of the payload cannot trade places under one signature.
+  const count = program.advanceCommitsAccountCount ? [Uint8Array.of(args.accounts.length)] : [];
+  return [program.advanceTag, args.id, args.currentRoot, args.newRoot, ...count, ...args.accounts, args.payload];
 }
 
 /**

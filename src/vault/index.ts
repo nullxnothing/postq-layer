@@ -45,13 +45,14 @@ import {
   WINTERWALLET_UPGRADE_AUTHORITY,
   type WalletAccount,
 } from "../vendor/vault/program";
-import { POSTQ_VAULT, WINTERWALLET, type VaultProgram } from "../vendor/vault/profile";
+import { CLOSED_ROOT, POSTQ_VAULT, WINTERWALLET, type VaultProgram } from "../vendor/vault/profile";
 import { parseVaultMemo, VAULT_MEMO_OFF, VAULT_MEMO_PREFIX, vaultMemo, type VaultChoice } from "../vendor/vault/registration";
 import { recoverPublicKey, merkleRoot, sign, verify } from "../vendor/vault/wots";
 
 export {
   ADVANCE_COMPUTE_UNIT_LIMIT,
   advanceComputeLimit,
+  CLOSED_ROOT,
   currentPosition,
   decodeWallet,
   depositInstruction,
@@ -103,16 +104,26 @@ export async function openVault(args: { keys: VaultKeys; payer: string }) {
   return { ...opened, address: opened.address.toBase58() };
 }
 
-/** The vault account as the chain holds it, or null when it is not open. */
+/**
+ * The vault account as the chain holds it, or null when it is not open.
+ * `closed` is true for a postq vault that has been closed: it can never sign
+ * again, so SOL paid into it stays there. Never pay a closed vault.
+ */
 export async function readVault(args: {
   rpc: string | Connection;
   address: string;
   program?: VaultProgram;
-}): Promise<{ wallet: WalletAccount | null; lamports: bigint }> {
+}): Promise<{ wallet: WalletAccount | null; lamports: bigint; closed: boolean }> {
+  const program = args.program ?? WINTERWALLET;
   const connection = typeof args.rpc === "string" ? new Connection(args.rpc, "confirmed") : args.rpc;
   const info = await connection.getAccountInfo(new PublicKey(args.address), "confirmed");
-  return { wallet: decodeWallet(info, args.program ?? WINTERWALLET), lamports: BigInt(info?.lamports ?? 0) };
+  const wallet = decodeWallet(info, program);
+  return { wallet, lamports: BigInt(info?.lamports ?? 0), closed: isClosed(program, wallet) };
 }
+
+/** Whether a decoded vault is a postq vault's closed marker. */
+export const isClosed = (program: VaultProgram, wallet: WalletAccount | null): boolean =>
+  program.closeLeavesMarker && wallet !== null && wallet.root.every((byte) => byte === 0);
 
 /**
  * The registration a payer's crank reads: a zero-lamport transfer to the
