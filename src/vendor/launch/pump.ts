@@ -51,6 +51,34 @@ const signer = (pubkey: PublicKey) => ({ pubkey, isSigner: true, isWritable: tru
 
 export const sharingConfigPda = (mint: PublicKey): PublicKey => feeSharingConfigPda(mint);
 
+/** pump's `sweep_creator_fee`: no arguments, 13 accounts, read off landed
+ * mainnet transactions. The vault is the
+ * one of the curve's current creator, which before the split is the launcher. */
+export function sweepCreatorFeeIx(args: { payer: PublicKey; mint: PublicKey; creator: PublicKey }): TransactionInstruction {
+  const { payer, mint, creator } = args;
+  const curve = bondingCurvePda(mint);
+  const vault = creatorVaultPda(creator);
+  return new TransactionInstruction({
+    programId: PUMP_PROGRAM_ID,
+    keys: [
+      signer(payer),
+      ro(GLOBAL_PDA),
+      ro(mint),
+      ro(NATIVE_MINT),
+      ro(TOKEN_PROGRAM_ID),
+      ro(ASSOCIATED_TOKEN_PROGRAM_ID),
+      ro(SystemProgram.programId),
+      rw(curve),
+      rw(getAssociatedTokenAddressSync(NATIVE_MINT, curve, true, TOKEN_PROGRAM_ID)),
+      rw(vault),
+      rw(getAssociatedTokenAddressSync(NATIVE_MINT, vault, true, TOKEN_PROGRAM_ID)),
+      ro(getEventAuthorityPda(PUMP_PROGRAM_ID)),
+      ro(PUMP_PROGRAM_ID),
+    ],
+    data: Buffer.from([32, 246, 191, 52, 8, 201, 73, 186]),
+  });
+}
+
 /**
  * Opts the coin into shared distribution and, by CPI into
  * `pump::migrate_bonding_curve_creator`, re-points `bonding_curve.creator` at

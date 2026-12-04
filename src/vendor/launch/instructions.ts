@@ -41,7 +41,7 @@ import { hitsRentTrap, MULTISIG_LEN, MULTISIG_PADDED_LEN, tokenMintLength } from
 import { MAX_RENT_TOP_UP_LAMPORTS } from "../../launch/policy";
 
 import type { LaunchConfig } from "../../launch/policy";
-import { createFeeSharingConfigIx, updateFeeSharesV2Ix, type Shareholder } from "./pump";
+import { createFeeSharingConfigIx, sweepCreatorFeeIx, updateFeeSharesV2Ix, type Shareholder } from "./pump";
 import type { LaunchRequest } from "../../launch/policy";
 
 /** Room for create, the config, the shares and a first buy. Unused units cost
@@ -133,6 +133,11 @@ export async function launchInstructions(args: {
   }
 
   const splitList: TransactionInstruction[] = [
+    // The first buy, and every trade before this lands, leaves a creator fee
+    // on the curve, and pump refuses to change the creator until it is swept
+    // (6095 CreatorFeesNotSwept, measured on mainnet 2026-12-04).
+    // Permissionless, and a sweep with nothing to move succeeds.
+    sweepCreatorFeeIx({ payer: creator, mint, creator }),
     // A coin cannot have graduated seconds after it was created, so the
     // pool is always absent and the config is always opened on the curve.
     createFeeSharingConfigIx({ payer: creator, mint }),

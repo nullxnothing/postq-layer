@@ -35,7 +35,10 @@ describe("buildLaunch on pump", () => {
       ["creator", creator, 2_500],
     ]);
     expect(built.sharingConfig).toBe(sharingConfigPda(new PublicKey(mint)).toBase58());
-    const update = built.instructions.split[1]!;
+    // sweep_creator_fee, create_fee_sharing_config, update_fee_shares_v2.
+    expect(built.instructions.split).toHaveLength(3);
+    expect(Array.from(built.instructions.split[0]!.data)).toEqual([32, 246, 191, 52, 8, 201, 73, 186]);
+    const update = built.instructions.split[2]!;
     const written = decodeShareholderVector(Buffer.from(update.data.subarray(8)));
     expect(written.map((s) => [s.address.toBase58(), s.shareBps])).toEqual([
       [distributor, 5_000],

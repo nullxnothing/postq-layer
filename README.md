@@ -139,8 +139,9 @@ built.shareholders;       // [{ role, address, bps }], in the order written on c
 ```
 
 On pump.fun the launch is `create_v2`, then the optional first buy. The second
-transaction is `create_fee_sharing_config` plus `update_fee_shares_v2` with the
-admin revoked. Both messages are measured against the transaction size limit
+transaction is `sweep_creator_fee` (pump refuses the creator change while the
+first buy's creator fee sits on the curve), then `create_fee_sharing_config`
+plus `update_fee_shares_v2` with the admin revoked. Both messages are measured against the transaction size limit
 and `fits` says whether they do. `simulateUnsigned(rpc, base64)` runs one
 through `simulateTransaction` with signature checks off.
 
