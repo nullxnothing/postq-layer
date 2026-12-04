@@ -26,7 +26,7 @@ pnpm add github:nullxnothing/postq-layer @solana/web3.js
 
 It is not on npm yet; install it from this repository.
 
-The package ships TypeScript source (ES modules). It runs under a bundler or `tsx`. A compiled build is on the phase 2
+The package ships TypeScript source (ES modules). It runs under a bundler or `tsx` on Node 24 or later (Node 22 cannot load the pump.fun SDK this package uses). A compiled build is on the phase 2
 list.
 
 ## Launch
