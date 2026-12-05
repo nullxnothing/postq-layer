@@ -23,6 +23,8 @@ programs, and Solana itself. Report those to their owners.
 
 ## Known risks
 
-The vault program is third party, unaudited and upgradeable by a key postq does
-not hold. Winternitz keys are one-time. See the README's
+Winterwallet is third party, unaudited and upgradeable by a key postq does not
+hold. postq's own vault program has no upgrade authority, so a flaw in it
+cannot be patched in place, and it has had no external audit. Winternitz keys
+are one-time. See the README's
 [Security](README.md#security) section.

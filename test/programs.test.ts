@@ -89,8 +89,8 @@ describe("the two programs", () => {
     expect(a.address).not.toBe(b.address);
   });
 
-  it("keep postq's program marked undeployed and without an upgrade authority", () => {
-    expect(POSTQ_VAULT.deployed).toBe(false);
+  it("keep postq's program marked deployed and without an upgrade authority", () => {
+    expect(POSTQ_VAULT.deployed).toBe(true);
     expect(POSTQ_VAULT.upgradeAuthority).toBeNull();
     expect(WINTERWALLET.deployed).toBe(true);
   });

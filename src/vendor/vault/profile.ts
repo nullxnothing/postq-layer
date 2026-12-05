@@ -1,14 +1,15 @@
 /**
  * The two vault programs this package can drive, and everything that differs
  * between them. Every other vault module takes one of these; the default is
- * WINTERWALLET, the program postq's live vaults sit on today.
+ * WINTERWALLET, which the vaults postq opened before 2026-12-04 sit on. New
+ * postq vaults open on POSTQ_VAULT.
  *
  * POSTQ_VAULT is postq's fork of winterwallet: 26 signed digest bytes instead
  * of 22, its own domain tags and derivation magic, an Initialize that signs the
  * root it hands the wallet to, an Advance that commits to its account count, a
- * Close that leaves a marker nobody can reopen, and no upgrade authority once
- * deployed. It is not deployed yet; `deployed` says so, and nothing should
- * route value to it until that flips.
+ * Close that leaves a marker nobody can reopen. Deployed on mainnet at slot
+ * 477,250,765 and made final on 2026-12-04: its upgrade authority is none, so
+ * nobody can replace its code.
  */
 import { PublicKey } from "@solana/web3.js";
 
@@ -72,7 +73,7 @@ export const POSTQ_VAULT: VaultProgram = {
   // default is the transaction maximum so an inner CPI never runs it out.
   advanceComputeUnits: 1_400_000,
   upgradeAuthority: null,
-  deployed: false,
+  deployed: true,
 };
 
 /** The root a closed postq vault holds. No key's root is all zeros. */

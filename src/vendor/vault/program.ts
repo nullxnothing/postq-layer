@@ -10,8 +10,8 @@
  *
  * winterwallet (winter5v...CQCa) is deployed and upgradeable by
  * 21VbD6sGvLyuvkwLZMTXnuYJmPiAWUBDkdeH68q2sPyT, which postq does not hold.
- * postq's program (postqV...Kg3) is not deployed yet and is meant to have no
- * upgrade authority. The package README has both.
+ * postq's program (postqV...Kg3) is deployed with no upgrade authority. The
+ * package README has both.
  */
 import { ComputeBudgetProgram, PublicKey, SystemProgram, TransactionInstruction, type AccountMeta } from "@solana/web3.js";
 

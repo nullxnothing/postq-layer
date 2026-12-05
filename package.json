@@ -1,6 +1,6 @@
 {
   "name": "@postq/layer",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Launch a coin on a Solana launchpad with a creator-fee split to a distributor you name, plan the holders' payout, and open hash-based (WOTS) vaults for holders.",
   "license": "MIT",
   "type": "module",

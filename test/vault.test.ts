@@ -10,6 +10,7 @@ import {
   openedByHolder,
   openVault,
   parseVaultMemo,
+  POSTQ_VAULT,
   registerVault,
   vaultKeyFromPhrase,
   vaultOf,
@@ -59,8 +60,22 @@ describe("vaults in memory", () => {
     const parsed = parseVaultMemo(memo);
     expect(parsed?.kind).toBe("vault");
     const { id } = await vaultOf(keys);
-    if (parsed?.kind === "vault") expect(Buffer.from(parsed.id).equals(Buffer.from(id))).toBe(true);
+    if (parsed?.kind === "vault") {
+      expect(Buffer.from(parsed.id).equals(Buffer.from(id))).toBe(true);
+      expect(parsed.program).toBe("winterwallet");
+    }
     expect((await registerVault({ holder, registry, choice: { kind: "off" } })).memo).toMatch(/=off$/);
+  });
+
+  it("marks a registration on postq's program, and reads the mark back", async () => {
+    const keys = await vaultKeyFromPhrase(PHRASE, 0, POSTQ_VAULT);
+    const holder = Keypair.generate().publicKey.toBase58();
+    const registry = Keypair.generate().publicKey.toBase58();
+    const { memo } = await registerVault({ holder, registry, choice: { kind: "vault", keys } });
+    expect(memo).toMatch(/^postq:vault=pq\./);
+    const parsed = parseVaultMemo(memo);
+    expect(parsed).toMatchObject({ kind: "vault", program: "postq-vault" });
+    expect(parseVaultMemo("postq:vault=xx.a.b")).toBeNull();
   });
 
   it("withdraws with the current one-time key and refuses to sign a second message with it", async () => {

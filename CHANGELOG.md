@@ -5,12 +5,27 @@ and [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-05
+
+### Changed
+
+- `POSTQ_VAULT` is live on mainnet and final: deployed at slot 477,250,765
+  with its upgrade authority set to none on 2026-12-04. `POSTQ_VAULT.deployed`
+  is `true`. `WINTERWALLET` stays the default profile.
+- A registration on postq's program is written `postq:vault=pq.<id>.<root>`.
+  `parseVaultMemo` returns the program by name (`"postq-vault"` or
+  `"winterwallet"`), `vaultMemo` takes it, and `registerVault` reads it from
+  the keys. A memo with no mark still means winterwallet.
+- The launch README says what the code does: two transactions on pump.fun,
+  the first buy in the launch transaction.
+
 ### Added
 
+- `programNamed`, `POSTQ_VAULT_MEMO_MARK` and the `VaultProgramName` type.
 - `@postq/layer/vault`: program profiles. `WINTERWALLET` stays the default;
   `POSTQ_VAULT` drives postq's fork (26 signed bytes, an Initialize that signs
   its next root, own domain tags and derivation magic, no upgrade authority).
-  Not deployed yet. Every vault function takes the profile through the keys.
+  Every vault function takes the profile through the keys.
 - Cross-checks against each program's Rust signing session: ids, roots,
   Initialize and withdraw signatures and payloads match byte for byte.
 - `POSTQ_VAULT` follows the program's review fixes: the Advance preimage

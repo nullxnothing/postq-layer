@@ -57,7 +57,7 @@ migration.
 
 ```mermaid
 flowchart TD
-  A["launch on a pad<br/>fee split written at birth, admin revoked"] --> B["creator fees accrue"]
+  A["launch on a pad<br/>fee split written right after, admin revoked"] --> B["creator fees accrue"]
   B -->|"permissionless claim"| C["distributor"]
   C --> D["snapshot holders, plan pro-rata payout"]
   D -->|"SOL"| F["holder wallet"]
@@ -65,8 +65,10 @@ flowchart TD
 ```
 
 1. **Launch.** The coin is created on its pad with a creator-fee split that
-   names your distributor. On pump.fun the split is written and its admin
-   revoked in the same instruction, so nobody can rewrite it later.
+   names your distributor. On pump.fun that takes two transactions: the
+   launch, then the split, written and its admin revoked in one instruction
+   once the launch lands, so nobody can rewrite it later. Fees earned before
+   the split lands go to the creator.
 2. **Claim.** Anyone can send the claim; the pad pays each shareholder its
    basis points.
 3. **Plan.** Holders are read from chain and the distributor's credit is split
@@ -129,7 +131,7 @@ const built = await buildLaunch({
   distributor: yourDistributor,    // claims the fee and pays holders
   split: { distributorBps: 7_000, creatorBps: 3_000 },  // optional treasury: { address, bps }
   rpc: "https://your-rpc",
-  firstBuyLamports: 0,             // optional first buy, placed after the split
+  firstBuyLamports: 0,             // optional first buy, in the launch transaction
   launchFee: { to: yourFeeWallet, lamports: 0 },        // optional, appended last
 });
 
@@ -176,16 +178,19 @@ const { memo, instructions } = await registerVault({ holder, registry: yourRegis
 const spend = await withdraw({ keys, wallet, receiver, lamports, log: memoryLog() });
 ```
 
-`registerVault` returns a memo of the form `postq:vault=<id>.<root>` (or
-`postq:vault=off`) and a zero-lamport transfer to your registry wallet, signed
-by the holder. A payout service reads those memos from the registry wallet's
+`registerVault` returns a memo of the form `postq:vault=pq.<id>.<root>` for a
+vault on postq's program, `postq:vault=<id>.<root>` for one on winterwallet (or
+`postq:vault=off`), and a zero-lamport transfer to your registry wallet, signed
+by the holder. `parseVaultMemo` gives the program back by name and
+`programNamed` turns that name into its profile. A payout service reads those memos from the registry wallet's
 history to know where to pay; parse them with `parseVaultMemo`.
 
 ## The vault
 
-A vault is an account of the [winterwallet](#security) program that stores a
-hash commitment instead of a public key. It is spent with a Winternitz
-one-time signature (WOTS), built from SHA-256 alone.
+A vault is an account of a [vault program](#two-programs) that stores a hash
+commitment instead of a public key. It is spent with a Winternitz one-time
+signature (WOTS), built from SHA-256 alone. The table below is winterwallet's
+shape; postq's own program signs 26 digest bytes over 28 chains.
 
 | Parameter | Value |
 |---|---|
@@ -209,9 +214,12 @@ different next root. Check it before registering.
 
 ### Two programs
 
-Every vault function takes a program profile. The default is `WINTERWALLET`,
-the deployed program postq's vaults use today. `POSTQ_VAULT` is postq's fork of
-it, **not deployed yet** (`POSTQ_VAULT.deployed` is `false`):
+Every vault function takes a program profile. `POSTQ_VAULT` is postq's own
+program, a fork of winterwallet. It is **live on mainnet and final**: deployed
+at slot 477,250,765, its upgrade authority set to none on 2026-12-04, so nobody
+can replace its code, postq included. New postq vaults open on it. The default
+stays `WINTERWALLET`, Blueshift's program, where vaults opened before that date
+sit, so existing phrases keep deriving the same vaults:
 
 | | `WINTERWALLET` | `POSTQ_VAULT` |
 |---|---|---|
@@ -224,12 +232,18 @@ it, **not deployed yet** (`POSTQ_VAULT.deployed` is `false`):
 | Domain tags | `WINTERWALLET_*` | `POSTQ_VAULT_V1_*` |
 | Derivation magic | `Winternitz seed` | `postq vault seed` |
 | Advance compute limit | 800,000 | 1,400,000 |
-| Upgrade authority | Blueshift's key | none, once deployed |
+| Upgrade authority | Blueshift's key | none |
 
 ```ts
-import { vaultKeyFromPhrase, POSTQ_VAULT } from "@postq/layer/vault";
+import { vaultKeyFromPhrase, openVault, POSTQ_VAULT } from "@postq/layer/vault";
+
 const keys = await vaultKeyFromPhrase(phrase, 0, POSTQ_VAULT);
+const opened = await openVault({ keys, payer });
 ```
+
+Check the authority yourself: `solana program show postqVdUX8AesiYj5TZepHLevagbLzxcWApwcZYaKg3`
+prints `Authority: none`, and [postq.markets/check](https://postq.markets/check)
+reads the same from the program's mainnet bytes.
 
 One phrase gives unrelated keys and vaults on the two programs. Both are tested
 byte for byte against their own Rust client's signing session
@@ -261,9 +275,11 @@ What has run where, plainly:
   `src/vendor/pump/claim.ts` and the split math in `src/vendor/fees` run in the
   app's payout service, which claims and pays holders in SOL every minute. In
   this package they are instructions and pure planning: nothing sends.
-- **Vault: mainnet fork.** Opening, registering, paying into and withdrawing
-  from a vault have run with this code on a surfpool fork of mainnet against
-  the deployed program's bytecode.
+- **postq's vault program: mainnet, final.** `POSTQ_VAULT` is deployed with no
+  upgrade authority, and the reference app opens new vaults on it.
+- **Vault client: mainnet fork.** Opening, registering, paying into and
+  withdrawing from a vault have run with this code on a surfpool fork of
+  mainnet against each deployed program's bytecode.
 - **Not post-quantum yet:** the holder's trading wallet, the coin, its pool,
   the payout transaction and the registration memo are all still ed25519, as
   is everything on Solana until its own post-quantum upgrade. Only the SOL held
@@ -272,14 +288,17 @@ What has run where, plainly:
 
 ## Security
 
-- **The vault program is third party, unaudited and upgradeable.** Winterwallet
+- **Winterwallet is third party, unaudited and upgradeable.** Winterwallet
   (`winter5vMwvf51xrSVPTxbAAD6qiSTmPeRTSizMCQCa`) is Blueshift's. As far as we
   know it has had no public audit. Its upgrade authority,
   `21VbD6sGvLyuvkwLZMTXnuYJmPiAWUBDkdeH68q2sPyT`, can change its code at any
   time and is not held by postq. A payout service should check the program and
-  its authority before paying into a vault, and hold payments if either
-  changes. postq's own program (`POSTQ_VAULT`) is meant to replace it with no
-  upgrade authority; until it is deployed, do not route value to it.
+  its authority before paying into a vault on it, and hold payments if either
+  changes.
+- **postq's program cannot be changed, and has had no external audit.**
+  `POSTQ_VAULT` has no upgrade authority, so its code is fixed: nobody can add
+  a backdoor, and nobody can patch a flaw either. A flaw found later is fixed
+  by a new program and a move, never in place.
 - **WOTS keys are one-time.** A lost signing log plus a retry with different
   inputs can reuse a key.
 - **The phrase is the vault.** Lose it and nobody can open the vault, postq
@@ -292,6 +311,7 @@ Report a vulnerability privately, as described in [SECURITY.md](SECURITY.md).
 - [x] pump.fun launch with a frozen holder fee split
 - [x] Permissionless claim, holder snapshot and payout plan
 - [x] Hash-based holder vaults: derive, open, register, withdraw
+- [x] postq's own vault program on mainnet, with no upgrade authority
 - [ ] Launch and claim builders for Meteora DBC, Raydium LaunchLab, stonkfun and Bags, with every operator account taken as an argument
 - [ ] `runPayoutPass`: claim, snapshot, plan and send, with spend caps, a crash journal, replay checks and vault routing
 - [ ] A compiled build with declaration files, published to npm
@@ -308,8 +328,9 @@ RPC_URL=... CREATOR=... DISTRIBUTOR=... pnpm example:launch   # builds and simul
 RPC_URL=... MINT=... PAYER=... pnpm example:fees              # reads, simulates, plans
 ```
 
-Files under `src/vendor/` are copies of the reference app's modules, kept in
-step with their sources by that app's tests. Change them there, not here.
+Files under `src/vendor/` are copies of the reference app's modules. The
+reference app is private, so nothing in this repository checks that they
+match it; changes to them land there first and are copied here.
 
 ## Contributing
 

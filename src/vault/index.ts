@@ -1,9 +1,9 @@
 /**
  * `@postq/layer/vault`: hash-based (Winternitz one-time signature) vaults,
  * from the holder's side, on Blueshift's winterwallet program (the default,
- * where postq's live vaults are) or postq's fork of it (`POSTQ_VAULT`, not
- * deployed yet: 26 signed bytes, an Initialize that signs its root, no
- * upgrade authority).
+ * where vaults opened before 2026-12-04 are) or postq's fork of it
+ * (`POSTQ_VAULT`, live on mainnet with no upgrade authority: 26 signed bytes,
+ * an Initialize that signs its root, a closed vault that never reopens).
  *
  * Keys come from a BIP-39 phrase through WebCrypto, in the holder's browser or
  * any runtime with `globalThis.crypto.subtle`; the phrase never leaves the
@@ -46,7 +46,16 @@ import {
   type WalletAccount,
 } from "../vendor/vault/program";
 import { CLOSED_ROOT, POSTQ_VAULT, WINTERWALLET, type VaultProgram } from "../vendor/vault/profile";
-import { parseVaultMemo, VAULT_MEMO_OFF, VAULT_MEMO_PREFIX, vaultMemo, type VaultChoice } from "../vendor/vault/registration";
+import {
+  parseVaultMemo,
+  POSTQ_VAULT_MEMO_MARK,
+  programNamed,
+  VAULT_MEMO_OFF,
+  VAULT_MEMO_PREFIX,
+  vaultMemo,
+  type VaultChoice,
+  type VaultProgramName,
+} from "../vendor/vault/registration";
 import { recoverPublicKey, merkleRoot, sign, verify } from "../vendor/vault/wots";
 
 export {
@@ -64,6 +73,8 @@ export {
   openedByHolder,
   parseVaultMemo,
   POSTQ_VAULT,
+  POSTQ_VAULT_MEMO_MARK,
+  programNamed,
   spendAndMove,
   VAULT_MEMO_OFF,
   VAULT_MEMO_PREFIX,
@@ -75,7 +86,7 @@ export {
   WINTERWALLET_PROGRAM_ID,
   WINTERWALLET_UPGRADE_AUTHORITY,
 };
-export type { KeyPosition, SignedLog, VaultChoice, VaultKeys, VaultProgram, WalletAccount, WalletState };
+export type { KeyPosition, SignedLog, VaultChoice, VaultKeys, VaultProgram, VaultProgramName, WalletAccount, WalletState };
 
 /** The one-time signature scheme itself, for callers that verify off chain. */
 export const wots = { sign, verify, recoverPublicKey, merkleRoot };
@@ -143,7 +154,14 @@ export async function registerVault(args: {
   const holder = new PublicKey(args.holder);
   const registry = new PublicKey(args.registry);
   const choice: VaultChoice =
-    args.choice.kind === "off" ? { kind: "off" } : { kind: "vault", id: await vaultId(args.choice.keys), root: await rootAfterOpening(args.choice.keys) };
+    args.choice.kind === "off"
+      ? { kind: "off" }
+      : {
+          kind: "vault",
+          program: args.choice.keys.program.name,
+          id: await vaultId(args.choice.keys),
+          root: await rootAfterOpening(args.choice.keys),
+        };
   const memo = vaultMemo(choice);
   return {
     memo,
