@@ -29,6 +29,7 @@
     "src",
     "assets",
     "README.md",
+    "INTEGRATE.md",
     "LICENSE"
   ],
   "scripts": {

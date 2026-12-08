@@ -18,6 +18,7 @@
 <p align="center">
   <a href="https://postq.markets">Website</a> ·
   <a href="https://postq.markets/docs">Docs</a> ·
+  <a href="INTEGRATE.md">Integrate a vault</a> ·
   <a href="https://postq.markets/vault">Open a vault</a> ·
   <a href="https://x.com/postqmarkets">@postqmarkets</a>
 </p>
