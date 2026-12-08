@@ -1,6 +1,6 @@
 {
   "name": "@postq/layer",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Launch a coin on a Solana launchpad with a creator-fee split to a distributor you name, plan the holders' payout, and open hash-based (WOTS) vaults for holders.",
   "license": "MIT",
   "type": "module",
@@ -37,7 +37,8 @@
     "test": "vitest run",
     "example:launch": "tsx examples/launch.ts",
     "example:fees": "tsx examples/fees.ts",
-    "example:vault": "tsx examples/vault.ts"
+    "example:vault": "tsx examples/vault.ts",
+    "example:activity": "tsx examples/activity.ts"
   },
   "dependencies": {
     "@coral-xyz/anchor": "0.31.1",

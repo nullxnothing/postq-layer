@@ -88,6 +88,9 @@ export {
 };
 export type { KeyPosition, SignedLog, VaultChoice, VaultKeys, VaultProgram, VaultProgramName, WalletAccount, WalletState };
 
+export { foldVaultTransaction, readActivity, readProgram } from "./activity";
+export type { ProgramFacts, RawVaultTransaction, VaultEvent, VaultEventKind } from "./activity";
+
 /** The one-time signature scheme itself, for callers that verify off chain. */
 export const wots = { sign, verify, recoverPublicKey, merkleRoot };
 

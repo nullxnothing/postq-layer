@@ -186,6 +186,21 @@ by the holder. `parseVaultMemo` gives the program back by name and
 `programNamed` turns that name into its profile. A payout service reads those memos from the registry wallet's
 history to know where to pay; parse them with `parseVaultMemo`.
 
+Check the program yourself before you route value into it, and show your
+users the transactions behind a vault:
+
+```ts
+import { readProgram, readActivity } from "@postq/layer/vault";
+
+const program = await readProgram({ rpc });        // { upgradeAuthority: null, final: true, deployedSlot }
+const events = await readActivity({ rpc, vault }); // open, spend and close, newest first
+```
+
+Each event carries its signature, the vault, the root the vault moved to, the
+lamports that left and the compute it used. `foldVaultTransaction` is the pure
+half, for transactions you already hold. Adding a vault to your own app is
+walked through in [INTEGRATE.md](INTEGRATE.md).
+
 ## The vault
 
 A vault is an account of a [vault program](#two-programs) that stores a hash
@@ -313,6 +328,7 @@ Report a vulnerability privately, as described in [SECURITY.md](SECURITY.md).
 - [x] Permissionless claim, holder snapshot and payout plan
 - [x] Hash-based holder vaults: derive, open, register, withdraw
 - [x] postq's own vault program on mainnet, with no upgrade authority
+- [x] Read who can change the program and what has landed on it
 - [ ] Launch and claim builders for Meteora DBC, Raydium LaunchLab, stonkfun and Bags, with every operator account taken as an argument
 - [ ] `runPayoutPass`: claim, snapshot, plan and send, with spend caps, a crash journal, replay checks and vault routing
 - [ ] A compiled build with declaration files, published to npm
@@ -325,6 +341,7 @@ pnpm install
 pnpm typecheck
 pnpm test
 pnpm example:vault                                            # in memory, no RPC
+pnpm example:activity                                         # reads mainnet, sends nothing
 RPC_URL=... CREATOR=... DISTRIBUTOR=... pnpm example:launch   # builds and simulates
 RPC_URL=... MINT=... PAYER=... pnpm example:fees              # reads, simulates, plans
 ```

@@ -5,6 +5,25 @@ and [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-08
+
+### Added
+
+- `readProgram`: who can change a vault program. It returns the upgrade
+  authority, `final` when there is none, and the slot the code was written
+  in. postq's program reads `final: true`.
+- `readActivity`: the newest vault transactions on a program or on one vault,
+  newest first, as `open`, `spend` and `close` events with the vault, the root
+  it moved to, the lamports that left and the compute used. Standard RPC
+  methods only, so any node works.
+- `foldVaultTransaction`: the pure half of `readActivity`, for raw
+  transactions from a bulk endpoint. Tested against every transaction that
+  had landed on postq's program on mainnet by 2026-12-08.
+- `INTEGRATE.md`: a guide for an app that adds a postq vault, with the three
+  rules an integrator must keep. Its code is `examples/integrate.ts` and is
+  typechecked with the package.
+- `pnpm example:activity` reads the program from mainnet and sends nothing.
+
 ## [0.2.0] - 2026-12-05
 
 ### Changed
